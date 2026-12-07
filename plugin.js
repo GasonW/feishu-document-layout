@@ -1,13 +1,18 @@
 module.exports = class FeishuDocumentLayout extends Plugin {
   async onload() {
     const data=await this.loadData();
+    this.savedData=data||{};
     this.widths=data?.widths||{};
+    let cleaned=false;
+    for(const records of Object.values(this.widths))for(const [key,value] of Object.entries(records))if(!normalizeColumnWidths(value,820)){delete records[key];cleaned=true;}
     this.numberHeadings=data?.numberHeadings??true;
     this.recordCreationTime=data?.recordCreationTime??true;
     this.editors=new Set();this.documents=new Map();this.headingContexts=new WeakMap();
     document.body.classList.add('feishu-document-layout');
     this.registerEditorExtension(documentExtension(this));
     this.images=new ImageLayouts(this);this.images.load();
+    this.htmlEmbeds=new HtmlEmbeds(this);this.htmlEmbeds.load();
+    if(cleaned)await this.persist();
     this.creationMetadata=new CreationMetadata(this);this.creationMetadata.load();
     this.addSettingTab(new LayoutSettings(this.app,this));
     this.addCommand({id:'toggle-heading-numbering',name:'Toggle numbered heading rendering in this note',checkCallback:checking=>{
@@ -30,7 +35,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     this.registerDomEvent(document,'pointermove',e=>this.pointerMove(e));
     this.registerDomEvent(document,'pointerdown',e=>this.pointerDown(e),true);
     this.registerDomEvent(document,'pointerup',()=>this.finishDrag());
-    this.registerDomEvent(document,'pointercancel',()=>this.finishDrag());
+    this.registerDomEvent(document,'pointercancel',()=>this.cancelDrag());
     this.registerDomEvent(document,'dblclick',e=>this.resetWidth(e),true);
     this.registerEvent(this.app.workspace.on('layout-change',()=>this.schedule()));
     this.registerEvent(this.app.vault.on('rename',(file,old)=>{
@@ -50,7 +55,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     });
     this.app.workspace.onLayoutReady(()=>this.schedule());
   }
-  persist() { return this.saveData({widths:this.widths,numberHeadings:this.numberHeadings,recordCreationTime:this.recordCreationTime}); }
+  persist() { return this.saveData({...this.savedData,widths:this.widths,numberHeadings:this.numberHeadings,recordCreationTime:this.recordCreationTime}); }
   async toggleNote(file) {
     const model=await this.document(file.path);
     if(model)await this.app.fileManager.processFrontMatter(file,f=>{f['heading-numbering']=!model.enabled;});
@@ -132,20 +137,21 @@ module.exports = class FeishuDocumentLayout extends Plugin {
   }
   setWidths(table,widths) {
     table.classList.add('feishu-sized-table');
+    table.style.width=widths.reduce((a,b)=>a+b,0)+'px';
     table.style.setProperty('table-layout','fixed');
     const cells=[...table.querySelectorAll('thead tr:first-child th')];
-    for(const row of table.rows) for(let i=0;i<row.cells.length;i++) row.cells[i].style.width=widths[i]+'%';
+    for(const row of table.rows) for(let i=0;i<row.cells.length;i++) row.cells[i].style.width=widths[i]+'px';
     let group=table.querySelector(':scope > colgroup');
     if(!group){group=document.createElement('colgroup');table.prepend(group);}
     if(group.children.length!==cells.length) group.replaceChildren(...cells.map(()=>document.createElement('col')));
-    [...group.children].forEach((c,i)=>{c.style.width=widths[i]+'%';});
+    [...group.children].forEach((c,i)=>{c.style.width=widths[i]+'px';});
   }
   applySaved() {
     if(this.drag) return;
     this.app.workspace.iterateAllLeaves(leaf=>{
       if(!(leaf.view instanceof MarkdownView)) return;
       for(const table of this.tables(leaf.view)){
-        const id=this.identity(table), widths=id && this.widths[id.path]?.[id.key];
+        const id=this.identity(table), widths=normalizeColumnWidths(id && this.widths[id.path]?.[id.key],table.parentElement.clientWidth);
         if(widths?.length===table.querySelectorAll('thead th').length) this.setWidths(table,widths);
       }
     });
@@ -155,7 +161,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     const table=cell?.closest('table');
     if(!table||!table.closest('.markdown-preview-view,.cm-table-widget')) return null;
     const cells=[...table.querySelectorAll('thead tr:first-child th')];
-    const index=cells.findIndex((c,i)=>i<cells.length-1 && Math.abs(event.clientX-c.getBoundingClientRect().right)<=7);
+    const index=cells.findIndex((c,i)=>Math.abs(event.clientX-c.getBoundingClientRect().right)<=7);
     if(index<0) return null;
     return {cell:cells[index],table,cells,index};
   }
@@ -165,7 +171,8 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     const id=this.identity(hit.table);if(!id)return;
     e.preventDefault();e.stopPropagation();
     const pixels=hit.cells.map(c=>c.getBoundingClientRect().width),total=pixels.reduce((a,b)=>a+b,0);
-    this.drag={...hit,id,start:e.clientX,total,pixels,widths:pixels.map(w=>w/total*100)};
+    const sized = hit.table.classList.contains('feishu-sized-table');
+    this.drag={...hit,id,start:e.clientX,total,pixels,sized,widths:pixels.map(w=>Math.max(80,w))};
     document.body.classList.add('feishu-column-resizing');
   }
   pointerMove(e) {
@@ -175,17 +182,24 @@ module.exports = class FeishuDocumentLayout extends Plugin {
       this.hoverCell=hit?.cell;if(hit)hit.cell.style.cursor='col-resize';
       return;
     }
-    const d=this.drag, i=d.index, min=Math.min(64,(d.pixels[i]+d.pixels[i+1])/3);
-    const delta=Math.max(min-d.pixels[i],Math.min(e.clientX-d.start,d.pixels[i+1]-min));
-    d.widths=d.pixels.map((w,n)=>(w+(n===i?delta:n===i+1?-delta:0))/d.total*100);
+    const d=this.drag, i=d.index;
+    d.widths=d.pixels.map((w,n)=>Math.max(80,w+(n===i?e.clientX-d.start:0)));
     this.setWidths(d.table,d.widths);
     e.preventDefault();
   }
   finishDrag() {
     if(!this.drag)return;
     const {id,widths}=this.drag;
-    (this.widths[id.path] ||= {})[id.key]=widths;
+    (this.widths[id.path] ||= {})[id.key]={mode:'px',cols:widths};
     this.drag=null;document.body.classList.remove('feishu-column-resizing');void this.persist();
+  }
+  cancelDrag() {
+    if (!this.drag) return;
+    const {table, pixels, sized} = this.drag;
+    this.drag = null;
+    if (sized) this.setWidths(table, pixels);
+    else this.clearWidth(table);
+    document.body.classList.remove('feishu-column-resizing');
   }
   resetWidth(e) {
     const hit=this.handle(e);if(!hit)return;
@@ -196,7 +210,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     void this.persist();
   }
   clearWidth(table) {
-    table.classList.remove('feishu-sized-table');table.style.removeProperty('table-layout');
+    table.style.removeProperty('width');table.classList.remove('feishu-sized-table');table.style.removeProperty('table-layout');
     table.querySelectorAll('th,td,col').forEach(c=>c.style.removeProperty('width'));
   }
 };
