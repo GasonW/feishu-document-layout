@@ -1,10 +1,11 @@
 // Image-only Markdown lines form rows. The original embed syntax stays portable.
-function imageToken(text, start) {
+function imageToken(text, start, htmlEmbed = false) {
   if (text.startsWith('![[', start)) {
     const end = text.indexOf(']]', start + 3);
     if (end < 0) return null;
     const parts = text.slice(start + 3, end).split('|');
-    if (!/\.(?:avif|apng|bmp|gif|jpe?g|png|svg|webp)(?:[#?]|$)/i.test(parts[0])) return null;
+    const extension = htmlEmbed ? /\.html?(?:[#?]|$)/i : /\.(?:avif|apng|bmp|gif|jpe?g|png|svg|webp)(?:[#?]|$)/i;
+    if (!extension.test(parts[0])) return null;
     const size = parts.at(-1)?.match(/^(\d+)(?:x\d+)?$/);
     return {end:end + 2, target:parts[0], alt:size ? parts[0] : (parts[1] || parts[0]), width:size ? Number(size[1]) : null};
   }
@@ -31,11 +32,11 @@ function imageToken(text, start) {
   if (depth !== 0) return null;
   const content = text.slice(begin, i).trim();
   const target = content.startsWith('<') ? content.slice(1, content.indexOf('>')) : content.replace(/\s+["'][\s\S]*["']$/, '');
-  if (!target || /^(?:javascript|data|file):/i.test(target)) return null;
+  if (!target || /^(?:javascript|data|file):/i.test(target) || /\.html?(?:[#?]|$)/i.test(target) !== htmlEmbed) return null;
   return {end:i + 1, target:target.replace(/\\([()\s])/g, '$1'), alt, width:null};
 }
 
-function imageRows(text) {
+function imageRows(text, htmlEmbed = false) {
   const rows = [];
   let start = 0, fence = null, yaml = false, htmlComment = false;
   const lines = text.split('\n');
@@ -49,11 +50,11 @@ function imageRows(text) {
     if (code) {fence = code[1];continue;}
     if (htmlComment) {if (content.includes('-->')) htmlComment = false;continue;}
     if (/^\s*<!--/.test(content)) {htmlComment = !content.includes('-->');continue;}
-    if (/^\s/.test(content)) continue;
-    let pos = 0;
+    if (htmlEmbed ? /^(?: {4}|\t)/.test(content) : /^\s/.test(content)) continue;
+    let pos = htmlEmbed ? content.length - content.trimStart().length : 0;
     const images = [];
     while (pos < content.length) {
-      const begin = pos, image = imageToken(content, pos);
+      const begin = pos, image = imageToken(content, pos, htmlEmbed);
       if (!image) break;
       const token = content.slice(begin, image.end);
       pos = image.end;
@@ -67,7 +68,7 @@ function imageRows(text) {
       images.push({...image, token, meta, raw:content.slice(begin, pos)});
       pos += content.slice(pos).match(/^\s*/)[0].length;
     }
-    if (images.length && pos === content.length) rows.push({line:line + 1, from, to:from + content.length, raw:content, images});
+    if (images.length && (!htmlEmbed || images.length === 1) && pos === content.length) rows.push({line:line + 1, from, to:from + content.length, raw:content, images});
   }
   return rows;
 }
