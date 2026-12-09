@@ -33,8 +33,9 @@ test('heading number widgets remain present on the selected heading',()=>{
  const editor=new (factory({editors:new Set(),numberHeadings:true}))(view);
  const before=editor.decorations;
  view.state.selection.ranges=[{head:20,from:20,to:20}];editor.build(view);
- assert.equal(editor.decorations.length,1);
- assert.equal(editor.decorations[0].spec.widget.label,'1.');
+ assert.equal(editor.decorations.length,3);
+ assert.equal(editor.decorations.find(r=>r.spec.widget).spec.widget.label,'1.');
+ assert.equal(editor.atomic.length,3);
  assert.deepEqual(editor.decorations,before);
  view.state.field=()=>false;editor.build(view);assert.equal(editor.decorations.length,0);
 });

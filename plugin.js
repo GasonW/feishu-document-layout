@@ -9,7 +9,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     this.recordCreationTime=data?.recordCreationTime??true;
     this.editors=new Set();this.documents=new Map();this.headingContexts=new WeakMap();
     document.body.classList.add('feishu-document-layout');
-    this.registerEditorExtension(documentExtension(this));
+    this.registerEditorExtension(Prec.highest([documentExtension(this),headingInputExtension()]));
     this.images=new ImageLayouts(this);this.images.load();
     this.htmlEmbeds=new HtmlEmbeds(this);this.htmlEmbeds.load();
     if(cleaned)await this.persist();
