@@ -117,3 +117,41 @@ test('ordered heading shortcuts require a final space and preserve standard Mark
     assert.equal(context.orderedHeadingShortcut(text,text.length,' '),null);
   assert.equal(context.orderedHeadingShortcut('1. #',4,'x'),null);
 });
+
+test('callout editing hides only container syntax and skips fenced examples',()=>{
+ const text='> [!note] 提示\n> 正文 **加粗**\n>\n> 第二段\n\n普通文字';
+ const rows=run('calloutRows',text);
+ assert.equal(rows.length,4);
+ assert.equal(text.slice(rows[0].to,rows[1].start-1),'提示');
+ assert.equal(rows[3].last,true);
+ assert.equal(rows[1].title,false);
+ assert.equal(run('calloutRows','```md\n> [!note] example\n```').length,0);
+ assert.equal(run('calloutRows','> normal quote').length,0);
+});
+
+test('callout shortcut creates a standard editable block outside code',()=>{
+ assert.equal(context.calloutShortcut('/callout',8).insert,'> [!note] 提示\n> ');
+ assert.equal(context.calloutShortcut('```\n/callout',12),null);
+ assert.equal(context.calloutShortcut('text /callout',13),null);
+});
+test('callout colors are validated, shared by all rows, and hide metadata',()=>{
+ const text='> [!note|feishu:fg=red;border=none;fill=yellow] 标题\n> 内容';
+ const rows=run('calloutRows',text);
+ assert.equal(rows.length,2);
+ assert.equal(text.slice(rows[0].to, text.indexOf('\n')),'标题');
+ assert.equal(rows[0].style,rows[1].style);
+ assert.match(rows[0].style,/--feishu-callout-border:transparent/);
+ assert.equal(context.calloutColorStyle('feishu:fg=url(bad);fill=unknown'), '');
+});
+
+test('changing callout colors leaves the title and its caret outside the replaced range',()=>{
+ const before='> [!note] 标题内容';
+ const after='> [!note|feishu:fill=red] 标题内容';
+ const change=context.calloutColorChange(before,10,after);
+ assert.equal(change.from,18);
+ assert.equal(change.to,18);
+ assert.equal(change.insert,'|feishu:fill=red');
+ const reset=context.calloutColorChange(after,10,before);
+ assert.equal(after.slice(reset.to-10),'] 标题内容');
+ assert.equal(context.calloutColorChange(before,10,before),null);
+});

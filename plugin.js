@@ -22,6 +22,7 @@ module.exports = class FeishuDocumentLayout extends Plugin {
       return true;
     }});
     this.registerMarkdownPostProcessor(async(el,ctx)=>{
+      for(const callout of el.querySelectorAll('.callout[data-callout-metadata]')){const style=calloutColorStyle(callout.dataset.calloutMetadata||'');if(style)callout.style.cssText+=';'+style;}
       const info=ctx.getSectionInfo(el);
       const model=info?this.model(info.text):await this.document(ctx.sourcePath);
       if(!model)return;
