@@ -396,3 +396,63 @@ body.feishu-document-layout .workspace-leaf-content[data-type="markdown"] .markd
 }
 body.feishu-document-layout .workspace-leaf-content[data-type="markdown"] .markdown-rendered li:has(> blockquote:only-child)::before { inset-inline-start:14px; }
 body.feishu-document-layout .markdown-rendered li > blockquote:only-child { border:0; padding:0; margin-block:4px; }
+
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit {
+  --callout-color:51,112,255;
+  background:rgba(var(--callout-color),.07);
+  border-inline:1px solid rgba(var(--callout-color),.35);
+  padding:0 16px 0 46px !important;
+  text-indent:0 !important; color:var(--doc-text);
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit[data-callout="tip"] { --callout-color:52,176,121; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit[data-callout="warning"] { --callout-color:255,165,61; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title {
+  border-top:1px solid rgba(var(--callout-color),.35);border-radius:8px 8px 0 0;
+  padding-top:16px !important; padding-bottom:8px !important;font-weight:600;
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title::before {
+  content:'ⓘ';position:absolute;left:16px;color:rgb(var(--callout-color));
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-last {
+  border-bottom:1px solid rgba(var(--callout-color),.35);border-radius:0 0 8px 8px;padding-bottom:16px !important;
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title.feishu-callout-last {border-radius:8px;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit::after {display:none;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit:not(.feishu-callout-title)::before,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit .cm-blockquote-border::before { display:none; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title::before {
+  top:16px;bottom:auto;width:20px;border:0;inset-inline-start:16px;
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit .cm-quote {color:inherit;}
+
+/* Keep editable lines aligned with the native rendered callout. */
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title {margin-top:16px;position:relative;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-last {margin-bottom:0;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-gap:not(.feishu-callout-title):not(.feishu-callout-last) {line-height:var(--line-height-normal);min-height:8px;height:8px;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title::before {
+  content:'';width:18px;height:18px;top:20px;background:currentColor;color:var(--feishu-callout-fg,var(--doc-text));
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 3 5 5L8 21H3v-5Z'/%3E%3Cpath d='m14 5 5 5'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-edit,
+body.feishu-document-layout .callout {
+  color:var(--feishu-callout-fg,var(--doc-text));
+  background:var(--feishu-callout-fill,rgba(var(--callout-color),.07));
+  border-color:var(--feishu-callout-border,rgba(var(--callout-color),.35));
+}
+body.feishu-document-layout .callout .callout-title {color:var(--feishu-callout-fg,var(--doc-text));}
+body.feishu-document-layout .feishu-callout-colors {position:absolute;right:12px;top:14px;width:28px;height:28px;padding:4px;background:transparent;box-shadow:none;border:0;color:var(--text-muted);}
+body.feishu-document-layout .feishu-callout-colors svg {width:18px;height:18px;}
+.feishu-callout-palette {display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;}
+.feishu-callout-palette button {width:38px;height:38px;padding:2px;font-size:16px;box-shadow:none;border:1px solid var(--background-modifier-border);}
+.feishu-callout-palette button[aria-pressed="true"] {outline:2px solid var(--interactive-accent);outline-offset:1px;}
+body.feishu-document-layout .markdown-source-view.mod-cm6 .cm-callout .callout {margin:0;}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-callout-title {margin-top:0;}
+body.feishu-document-layout .markdown-rendered .callout,
+body.feishu-document-layout .markdown-source-view.mod-cm6 .callout {
+  color:var(--feishu-callout-fg,var(--doc-text));
+  background:var(--feishu-callout-fill,rgba(var(--callout-color),.07));
+  border-color:var(--feishu-callout-border,rgba(var(--callout-color),.35));
+}
+body.feishu-document-layout .callout .callout-title-inner {color:inherit;}
+
+body.feishu-document-layout .feishu-callout-caret .cm-cursor {min-height:calc(var(--font-text-size) * 1.25);}

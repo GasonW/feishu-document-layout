@@ -162,3 +162,53 @@ function orderedHeadingShortcut(text, position, input) {
   if(!match || !listRows(text).some(r=>r.start===start && r.depth===0 && !r.quote))return null;
   return {from:start,to:position,insert:match[1]+match[3]+' '+match[2]+'. '};
 }
+
+function calloutRows(text) {
+  const rows=[];
+  completedMarkdownParser.parse(text).iterate({enter(node){
+    if(node.name!=='Blockquote')return;
+    const source=text.slice(node.from,node.to), lines=source.split('\n');
+    const header=lines[0].match(/^>[ \t]?\[!([\w-]+)(?:\|([^\]]*))?\]([+-]?)[ \t]*/);
+    if(!header)return;
+    let start=node.from;
+    const block=[];
+    for(let i=0;i<lines.length;i++) {
+      const prefix=i===0?header:lines[i].match(/^>[ \t]?/);
+      if(!prefix)break;
+      block.push({start,from:start,to:start+prefix[0].length,type:header[1].toLowerCase(),title:i===0,last:false,blank:!lines[i].slice(prefix[0].length).trim(),headerStart:node.from,style:calloutColorStyle(header[2]||'')});
+      start+=lines[i].length+1;
+    }
+    if(block.length)block.at(-1).last=true;
+    rows.push(...block);
+    return false;
+  }});
+  return rows;
+}
+
+const calloutPalette={default:['默认','',''],gray:['灰色','#8f959e','#f2f3f5'],red:['红色','#f54a45','#fff1f0'],orange:['橙色','#ed6a0c','#fff3e8'],yellow:['黄色','#b88600','#fffbe6'],green:['绿色','#2ea121','#eff9e9'],blue:['蓝色','#3370ff','#edf2ff'],purple:['紫色','#7f3bf5','#f5edff'],none:['无','transparent','transparent']};
+function calloutColorValues(metadata) {
+ const result={};
+ if(!metadata.startsWith('feishu:'))return result;
+ for(const part of metadata.slice(7).split(';')){const [key,value]=part.split('=');if(['fg','border','fill'].includes(key)&&Object.hasOwn(calloutPalette,value))result[key]=value;}
+ return result;
+}
+function calloutColorStyle(metadata) {
+ const colors=calloutColorValues(metadata);
+ return Object.entries(colors).filter(([,v])=>v!=='default').map(([k,v])=>`--feishu-callout-${k}:${calloutPalette[v][k==='fill'?2:1]}`).join(';');
+}
+function calloutShortcut(text,position) {
+ const start=text.lastIndexOf('\n',position-1)+1;
+ if(text.slice(start,position)!=='/callout')return null;
+ let inCode=false;
+ completedMarkdownParser.parse(text).iterate({enter(node){if(['FencedCode','CodeBlock','Frontmatter'].includes(node.name)&&node.from<=start&&node.to>=position)inCode=true;}});
+ if(inCode || (text.startsWith('---\n') && text.indexOf('\n---',4)>=position))return null;
+ return {from:start,to:position,insert:'> [!note] 提示\n> '};
+}
+
+function calloutColorChange(before,offset,after) {
+  if(before===after)return null;
+  let start=0,end=0;
+  while(start<before.length && start<after.length && before[start]===after[start])start++;
+  while(end<before.length-start && end<after.length-start && before[before.length-end-1]===after[after.length-end-1])end++;
+  return {from:offset+start,to:offset+before.length-end,insert:after.slice(start,after.length-end)};
+}

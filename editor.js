@@ -13,10 +13,11 @@ class HeadingNumber extends WidgetType {
 function documentExtension(plugin) {
   return ViewPlugin.fromClass(class {
     constructor(view) {this.view=view;plugin.editors.add(view);this.parse(view);this.build(view);}
-    destroy() {plugin.editors.delete(this.view);}
+    destroy() {this.view.dom?.classList.remove('feishu-callout-caret');plugin.editors.delete(this.view);}
     parse(view) {
       const text=view.state.doc.toString();
       this.rows=listRows(text);
+      this.callouts=calloutRows(text);
       this.inline=completedInlineRanges(text);
       this.headings=headingRows(text);
       this.numbered=numberingEnabled(text,plugin.numberHeadings);
@@ -30,11 +31,22 @@ function documentExtension(plugin) {
     }
     build(view) {
       const ranges=[],atomic=[];
+      const head=view.state.selection.main?.head;
+      const active=view.state.field(editorLivePreviewField,false)&&this.callouts.some(row=>{
+        const end=this.text.indexOf('\n',row.start);
+        return head>=row.start && head<=(end<0?this.text.length:end);
+      });
+      view.dom?.classList.toggle('feishu-callout-caret',active);
       if(!view.state.field(editorLivePreviewField,false)){this.decorations=Decoration.none;this.atomic=Decoration.none;return;}
       for(const span of this.inline)if(view.visibleRanges.some(r=>span.to>r.from&&span.from<r.to)) {
         if(span.kind==='image')continue; // Native image widgets retain their own lifecycle.
         ranges.push(Decoration.mark({class:'feishu-complete-'+span.kind}).range(span.from,span.to));
         for(const mark of span.marks)ranges.push(Decoration.mark({class:'feishu-inline-syntax'}).range(mark.from,mark.to));
+      }
+      for(const row of this.callouts)if(view.visibleRanges.some(r=>row.start>=r.from && row.start<=r.to)) {
+        ranges.push(Decoration.line({class:'feishu-callout-edit'+(row.title?' feishu-callout-title':'')+(row.last?' feishu-callout-last':'')+(row.blank?' feishu-callout-gap':''),attributes:{'data-callout':row.type,style:row.style}}).range(row.start));
+        const range=Decoration.replace({}).range(row.from,row.to);ranges.push(range);atomic.push(range);
+        if(row.title)ranges.push(Decoration.widget({widget:new CalloutControls(plugin,row.headerStart),side:1}).range(row.to));
       }
       const visible=row=>row.line!==this.literalLine && view.visibleRanges.some(r=>row.start>=r.from && row.start<=r.to);
       for(const row of this.rows) {
@@ -66,6 +78,10 @@ function documentExtension(plugin) {
   },{decorations:value=>value.decorations,
     provide:extension=>EditorView.atomicRanges.of(view=>view.plugin(extension)?.atomic||Decoration.none),
     eventHandlers:{keydown(event,view) {
+      if(event.key==='Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !view.composing && view.state.field(editorLivePreviewField,false) && view.state.selection.main.empty) {
+        const change=calloutShortcut(view.state.doc.toString(),view.state.selection.main.head);
+        if(change){view.dispatch({changes:change,selection:{anchor:change.from+change.insert.length},userEvent:'input.type'});return true;}
+      }
       if(view.composing||event.isComposing||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||!['Backspace','Delete'].includes(event.key)||!view.state.field(editorLivePreviewField,false))return false;
       if(view.state.selection.ranges.length!==1||!view.state.selection.main.empty)return false;
       const edit=blockPrefixEdit(view.state.doc.toString(),view.state.selection.main.head,event.key==='Backspace');
@@ -79,7 +95,7 @@ function documentExtension(plugin) {
 function headingInputExtension() {
   return EditorView.inputHandler.of((view,from,to,text)=>{
     if(from!==to || view.composing || view.state.selection.ranges.length!==1 || !view.state.field(editorLivePreviewField,false))return false;
-    const change=orderedHeadingShortcut(view.state.doc.toString(),from,text);
+    const change=(text===' '?calloutShortcut(view.state.doc.toString(),from):null)||orderedHeadingShortcut(view.state.doc.toString(),from,text);
     if(!change)return false;
     view.dispatch({changes:change,selection:{anchor:change.from+change.insert.length},userEvent:'input.type'});
     return true;
