@@ -143,3 +143,22 @@ function completedInlineRanges(text) {
 function completedStrongRanges(text) {
   return completedInlineRanges(text).filter(r=>r.kind==='strong'||r.kind==='strong-em').map(({from,to})=>({from,to}));
 }
+
+function blockPrefixEdit(text, position, backward=true) {
+  const start=text.lastIndexOf('\n',position-1)+1;
+  const end=text.indexOf('\n',start),line=text.slice(start,end<0?text.length:end);
+  const prefix=line.match(/^ {0,3}(?:#{1,6}[ \t]+|(?:[-+*]|\d{1,9}[.)])[ \t]+(?:>[ \t]*)?)/);
+  if(!prefix || (!listRows(text).some(r=>r.start===start) && !headingRows(text).some(r=>r.start===start)))return null;
+  const to=start+prefix[0].length;
+  if(backward ? position!==to : position!==start)return null;
+  return {from:start,to};
+}
+
+function orderedHeadingShortcut(text, position, input) {
+  if(input !== ' ')return null;
+  const start=text.lastIndexOf('\n',position-1)+1;
+  const prefix=text.slice(start,position);
+  const match=prefix.match(/^( {0,3})(\d{1,9})[.)][ \t]+(#{1,6})$/);
+  if(!match || !listRows(text).some(r=>r.start===start && r.depth===0 && !r.quote))return null;
+  return {from:start,to:position,insert:match[1]+match[3]+' '+match[2]+'. '};
+}

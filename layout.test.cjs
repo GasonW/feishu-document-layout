@@ -95,3 +95,25 @@ test('links and images require completed destinations including nested parenthes
  assert.equal(run('completedInlineRanges','`[标签](path)`')[0].kind,'code');
  assert.equal(run('completedInlineRanges','[引用][尚未定义]').length,0);
 });
+
+test('block prefix deletion removes list or heading syntax in one edit',()=>{
+ for(const prefix of ['1. ','- ','* ','### ','1. > ']) {
+  const text=prefix+'正文';
+  assert.deepEqual(JSON.parse(JSON.stringify(context.blockPrefixEdit(text,prefix.length))),{from:0,to:prefix.length});
+  assert.equal(context.blockPrefixEdit(text,text.length),null);
+ }
+ assert.equal(context.blockPrefixEdit('```\n1. text\n```',7),null);
+ assert.equal(context.blockPrefixEdit('123#',4),null);
+});
+
+test('ordered heading shortcuts require a final space and preserve standard Markdown',()=>{
+  for(let level=1;level<=6;level++) {
+    const text='1. '+'#'.repeat(level);
+    const change=context.orderedHeadingShortcut(text,text.length,' ');
+    assert.equal(change.insert,'#'.repeat(level)+' 1. ');
+    assert.equal(change.to,text.length);
+  }
+  for(const text of ['```\n1. #','    1. #','1. #######','普通 1. #','> 1. #'])
+    assert.equal(context.orderedHeadingShortcut(text,text.length,' '),null);
+  assert.equal(context.orderedHeadingShortcut('1. #',4,'x'),null);
+});
