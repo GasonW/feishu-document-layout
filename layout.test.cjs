@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const context=vm.createContext({});
+const context=vm.createContext({require});
 vm.runInContext(fs.readFileSync(__dirname+'/layout.js','utf8'),context);
 const run=(fn,input)=>JSON.parse(JSON.stringify(context[fn](input)));
 
@@ -26,10 +26,10 @@ test('ordered headings number across repeated names and ancestor changes',()=>{
 });
 test('mixed heading styles share the ordered heading sequence',()=>{
   const text='# Plain\n# 1. A\n## 1. B\n### 1. C\n## Plain section\n### 1. D\n## 1. E\n# Plain chapter\n## 1. F\n# 1. G\n## 1. H';
-  assert.deepEqual(run('headingRows',text).map(r=>r.label),['','1.','1.1','1.1.1','','1.1.2','1.2','','1.3','2.','2.1']);
+  assert.deepEqual(run('headingRows',text).map(r=>r.label),['','1.','1.1','1.1.1','','1.','1.2','','1.','2.','2.1']);
 });
-test('ordered headings fill missing ancestors and honor the initial list value',()=>{
-  assert.deepEqual(run('headingRows','## 1. A\n### 1. B\n# 1. C\n## 1. D').map(r=>r.label),['1.1','1.1.1','2.','2.1']);
+test('ordered headings use real ancestors and honor the initial list value',()=>{
+  assert.deepEqual(run('headingRows','## 1. A\n### 1. B\n# 1. C\n## 1. D').map(r=>r.label),['1.','1.1','1.','1.1']);
   assert.deepEqual(run('headingRows','# 3. A\n## 4) B\n## 1. C\n# 1. D').map(r=>r.label),['3.','3.4','3.5','4.']);
 });
 test('ordered heading markers have precise editable ranges',()=>{
@@ -43,4 +43,55 @@ test('a note can override the vault default in either direction',()=>{
   assert.equal(context.numberingEnabled('---\nheading-numbering: false\n---\n# A',true),false);
   assert.equal(context.numberingEnabled('---\nheading-numbering: true\n---\n# A',false),true);
   assert.equal(context.numberingEnabled('# A',true),true);
+});
+
+test('unnumbered parents start independent sequences and numbered parents supply prefixes',()=>{
+  const text='# 交易前必填卡\n### 1. 交易意图\n### 1. 核心支点\n## 未编号分组\n### 1. 分组条目\n### 1. 另一条\n## 1. 有编号分组\n### 1. 子项\n### 1. 子项二';
+  assert.deepEqual(run('headingRows',text).map(r=>r.label),['','1.','2.','','1.','2.','1.','1.1','1.2']);
+});
+test('skipped heading levels use the nearest actual parent without inventing levels',()=>{
+  assert.deepEqual(run('headingRows','# 2. 父级\n### 1. 子级\n### 1. 子级二\n## 普通分组\n### 1. 独立编号').map(r=>r.label),['2.','2.1','2.2','','1.']);
+});
+
+test('strong activates only after closing delimiters and becomes literal after deletion',()=>{
+ for(const text of ['**','**测试','**测试*','**测试**','**测试*','**测试']) {
+  assert.equal(run('completedStrongRanges',text).length,text==='**测试**'?1:0,text);
+ }
+ assert.deepEqual(run('completedStrongRanges','前 **测试** 后'),[{from:2,to:8}]);
+ assert.equal(run('completedStrongRanges','**已完成** 和 **未完成').length,1);
+ assert.equal(run('completedStrongRanges','__测试__').length,1);
+});
+test('strong completion ignores code, escaped delimiters and frontmatter',()=>{
+ for(const text of ['`**测试**`','```md\n**测试**\n```','---\ntitle: **测试**\n---','\\**测试**','**测试 **','word__test__word'])assert.deepEqual(run('completedStrongRanges',text),[],text);
+});
+
+test('paired inline styles remain literal until complete and after deleting the closer',()=>{
+ for(const [marker,kind] of [['**','strong'],['__','strong'],['*','em'],['_','em'],['~~','strike'],['==','highlight'],['`','code'],['``','code']]) {
+  assert.equal(run('completedInlineRanges',marker+'测试').length,0,marker);
+  const ranges=run('completedInlineRanges',marker+'测试'+marker);
+  assert.equal(ranges.length,1,marker);assert.equal(ranges[0].kind,kind);
+  assert.equal(run('completedInlineRanges',marker+'测试').length,0);
+ }
+ assert.deepEqual(run('completedInlineRanges','`**不是加粗**`').map(r=>r.kind),['code']);
+});
+
+test('inline parsing respects nested styles, multiline paragraphs and block boundaries',()=>{
+ assert.deepEqual(run('completedInlineRanges','**粗体 *斜体* 粗体**').map(r=>r.kind),['strong','em']);
+ assert.deepEqual(run('completedInlineRanges','***组合***').map(r=>r.kind),['em','strong']);
+ assert.equal(run('completedInlineRanges','**跨行\n内容**')[0].kind,'strong');
+ assert.equal(run('completedInlineRanges','**跨段\n\n内容**').length,0);
+ assert.equal(run('completedInlineRanges','- **一项\n- 另一项**').length,0);
+ assert.equal(run('completedInlineRanges','> **引用\n> 内容**')[0].kind,'strong');
+ assert.equal(run('completedInlineRanges','- item\n    - **嵌套**')[0].kind,'strong');
+ assert.equal(run('completedInlineRanges','    **代码**').length,0);
+});
+test('links and images require completed destinations including nested parentheses',()=>{
+ for(const prefix of ['[标签]','![图片]']) {
+  for(const suffix of ['(', '(path', '(path(inner)', '(path "title"'])assert.equal(run('completedInlineRanges',prefix+suffix).filter(r=>['link','image'].includes(r.kind)).length,0,prefix+suffix);
+  assert.equal(run('completedInlineRanges',prefix+'(path(inner))').length,1);
+  assert.equal(run('completedInlineRanges',prefix+'(<path with spaces> "title")').length,1);
+ }
+ assert.equal(run('completedInlineRanges','[标签 **加粗**](https://example.com)').filter(r=>r.kind==='strong').length,1);
+ assert.equal(run('completedInlineRanges','`[标签](path)`')[0].kind,'code');
+ assert.equal(run('completedInlineRanges','[引用][尚未定义]').length,0);
 });

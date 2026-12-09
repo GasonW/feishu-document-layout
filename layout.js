@@ -60,15 +60,21 @@ function listRows(text) {
 }
 
 function numberedHeadings(headings) {
-  const counts = [];
+  const root = {sequence: '', counts: new Map()}, stack = [];
   return headings.map(heading => {
+    while (stack.length && stack.at(-1).level >= heading.level) stack.pop();
+    const parent = stack.at(-1) || root;
     const marker = heading.level <= 3 && heading.text.match(/^(\d{1,9})[.)](?:[ \t]+|$)/);
+    let sequence = '';
+    if (marker) {
+      const count = parent.counts.has(heading.level)
+        ? parent.counts.get(heading.level) + 1 : Number(marker[1]);
+      parent.counts.set(heading.level, count);
+      sequence = parent.sequence ? parent.sequence + '.' + count : String(count);
+    }
+    stack.push({level: heading.level, sequence, counts: new Map()});
     if (!marker) return {...heading, label: '', marker: ''};
-    const depth = heading.level - 1;
-    for (let i = 0; i < depth; i++) if (counts[i] === undefined) counts[i] = 1;
-    counts[depth] = counts[depth] === undefined ? Number(marker[1]) : counts[depth] + 1;
-    counts.length = heading.level;
-    const label = counts.join('.') + (heading.level === 1 ? '.' : '');
+    const label = sequence + (sequence.includes('.') ? '' : '.');
     return {...heading, label, marker: marker[0], to: heading.from + marker[0].length};
   });
 }
@@ -99,4 +105,41 @@ function numberingEnabled(text, defaultValue) {
   const frontmatter=text.match(/^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/)?.[1];
   const override=frontmatter?.match(/^heading-numbering:\s*(true|false)\s*(?:#.*)?$/m)?.[1];
   return override===undefined?defaultValue:override==='true';
+}
+
+const {parser: inlineMarkdownParser, GFM: inlineGFM} = require('@lezer/markdown');
+const highlightDelimiter = {resolve:'Highlight', mark:'HighlightMark'};
+const completedMarkdownParser = inlineMarkdownParser.configure([inlineGFM, {
+  defineNodes:['Highlight','HighlightMark'],
+  parseInline:[{name:'Highlight', parse(cx,next,pos) {
+    if(next!==61 || cx.char(pos+1)!==61 || cx.char(pos+2)===61 || cx.char(pos-1)===61)return -1;
+    return cx.addDelimiter(highlightDelimiter,pos,pos+2,
+      !/\s|^$/.test(cx.slice(pos+2,pos+3)), !/\s|^$/.test(cx.slice(pos-1,pos)));
+  }}]
+}]);
+
+function completedInlineRanges(text) {
+  // Mask frontmatter without changing offsets used by editor decorations.
+  const frontmatter=text.match(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
+  const input=frontmatter ? frontmatter[0].replace(/[^\r\n]/g,' ')+text.slice(frontmatter[0].length) : text;
+  const ranges=[], kinds={StrongEmphasis:'strong',Emphasis:'em',Strikethrough:'strike',Highlight:'highlight',InlineCode:'code',Link:'link',Image:'image'};
+  completedMarkdownParser.parse(input).iterate({enter(node) {
+    const kind=kinds[node.name];if(!kind)return;
+    const marks=[];
+    for(let child=node.node.firstChild;child;child=child.nextSibling) {
+      if(/Mark$/.test(child.name))marks.push({from:child.from,to:child.to});
+    }
+    // Reference links are rendered by Obsidian, which owns vault-wide resolution.
+    if((kind==='link'||kind==='image')&&!node.node.getChild('URL'))return;
+    if(kind==='link') {
+      const close=marks.find((mark,index)=>index>0&&text.slice(mark.from,mark.to)===']');
+      if(close)marks.splice(1,marks.length-1,{from:close.from,to:node.to});
+    }
+    ranges.push({from:node.from,to:node.to,kind,marks});
+  }});
+  return ranges;
+}
+
+function completedStrongRanges(text) {
+  return completedInlineRanges(text).filter(r=>r.kind==='strong'||r.kind==='strong-em').map(({from,to})=>({from,to}));
 }
