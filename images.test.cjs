@@ -60,3 +60,10 @@ test('CRLF notes retain their line endings when splitting images',()=>{
   const after=move(text,ref(text,0,1),ref(text,0),'bottom');
   assert.equal(after,'# Title\r\n\r\n![[a.png]]\r\n\r\n![[b.png]]\r\n\r\nEnd');
 });
+
+test('incomplete image destinations never become image rows',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(fs.readFileSync(__dirname+'/images.js','utf8'),context);
+  for(const text of ['![图片](', '![图片](image.png', '![图片](<image.png', '![图片](image.png "未结束)', '![[image.png]'])assert.equal(context.imageRows(text).length,0,text);
+  for(const text of ['![图片](image.png)', '![[image.png]]'])assert.equal(context.imageRows(text).length,1,text);
+});

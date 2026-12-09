@@ -251,10 +251,10 @@ body.feishu-document-layout .markdown-source-view.mod-cm6 .cm-inline-code {
 }body.feishu-document-layout .markdown-rendered .task-list-item.is-checked {
   color: var(--checklist-done-color);
   text-decoration: line-through;
-}body.feishu-document-layout .markdown-rendered ul { list-style-type: disc; }body.feishu-document-layout .markdown-rendered ul ul { list-style-type: circle; }body.feishu-document-layout .markdown-rendered ul ul ul { list-style-type: square; }body.feishu-document-layout .markdown-rendered ul > li > .list-bullet { display: none; }body.feishu-document-layout .markdown-rendered ul > li:not(.task-list-item) { list-style: inherit; }body.feishu-document-layout .markdown-rendered :is(ul,ol) > li::marker { color: var(--doc-link); }body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-list-line:not(.cm-active) {
+}body.feishu-document-layout .markdown-rendered ul { list-style-type: disc; }body.feishu-document-layout .markdown-rendered ul ul { list-style-type: circle; }body.feishu-document-layout .markdown-rendered ul ul ul { list-style-type: square; }body.feishu-document-layout .markdown-rendered ul > li > .list-bullet { display: none; }body.feishu-document-layout .markdown-rendered ul > li:not(.task-list-item) { list-style: inherit; }body.feishu-document-layout .markdown-rendered :is(ul,ol) > li::marker { color: var(--doc-link); }body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-list-line {
   padding-inline-start: calc((var(--feishu-list-depth) + 1) * 24px) !important;
   text-indent: -24px !important;
-}body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-list-line:not(.cm-active) > .cm-hmd-list-indent {
+}body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-list-line > .cm-hmd-list-indent {
   display: none;
 }body.feishu-document-layout .markdown-source-view.mod-cm6 .feishu-list-marker,
 body.feishu-document-layout .markdown-source-view.mod-cm6 .feishu-list-marker * { font-size: 0; }body.feishu-document-layout .markdown-source-view.mod-cm6 .feishu-list-marker::before {
@@ -304,11 +304,11 @@ body.feishu-document-layout .markdown-source-view.mod-cm6 .feishu-list-marker[da
 body.feishu-document-layout .workspace-leaf-content[data-type="markdown"] .markdown-rendered ul > li:not(.task-list-item)::before {
   font-family: Arial, Helvetica, sans-serif;
 }
-body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-quote-list:not(.cm-active) {
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-quote-list {
   padding-inline-start: calc(var(--feishu-quote-depth) * 14px + (var(--feishu-list-depth) + 1) * 24px) !important;
   padding-block: 4px;
 }
-body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-quote-list:not(.cm-active) .cm-formatting-quote {
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-quote-list .cm-formatting-quote {
   display: none;
 }
 body.feishu-document-layout .markdown-source-view.mod-cm6 .feishu-quote-list .feishu-list-marker::before {
@@ -346,3 +346,34 @@ body.feishu-document-layout .markdown-rendered table th { white-space:nowrap; }
 }
 .feishu-html-modal .modal-content { flex: 1; min-height: 0; overflow: hidden; }
 .is-mobile .modal.feishu-html-modal { width: 100%; height: 100%; max-width: 100%; }
+
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-formatting-header { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-strong { font-weight:inherit; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-em { font-style:inherit; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-strikethrough { text-decoration:none; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-highlight { background:transparent; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .cm-inline-code { background:transparent;color:inherit;font-family:inherit;padding:0; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong { font-weight:var(--bold-weight,700); }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong .cm-formatting-strong,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong.cm-formatting-strong { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-em { font-style:italic; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-em .cm-formatting-em,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-em.cm-formatting-em { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong-em { font-weight:var(--bold-weight,700);font-style:italic; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong-em .cm-formatting-strong,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong-em.cm-formatting-strong { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strike { text-decoration:line-through; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strike .cm-formatting-strikethrough,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strike.cm-formatting-strikethrough { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-highlight { background:var(--text-highlight-bg); }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-highlight .cm-formatting-highlight,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-highlight.cm-formatting-highlight { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-code { font-family:var(--font-monospace);background:var(--doc-code);color:var(--code-normal);border-radius:3px; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-code .cm-formatting-code,
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-code.cm-formatting-code { display:none !important; }
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-strong-em .cm-formatting-em { display:none !important; }
+
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-inline-syntax {
+  display: none !important;
+}
+body.feishu-document-layout .markdown-source-view.mod-cm6.is-live-preview .feishu-complete-link { color:var(--doc-link); }
