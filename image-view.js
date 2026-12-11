@@ -43,7 +43,7 @@ function imageEditorExtension(layout) {
 }
 
 class ImageLayouts {
-  constructor(plugin) {this.plugin=plugin;this.app=plugin.app;this.cards=new WeakMap();this.queue=Promise.resolve();}
+  constructor(plugin) {this.plugin=plugin;this.app=plugin.app;this.cards=new WeakMap();this.sizes=new Map();this.queue=Promise.resolve();}
   load() {
     const p=this.plugin;
     this.extension=imageEditorExtension(this);
@@ -89,15 +89,28 @@ class ImageLayouts {
       const img=imageElement(doc,'img','feishu-layout-image');
       img.alt=image.alt;img.draggable=false;
       const src=this.source(image,path);
-      if(src)img.src=src;
+      if(src){
+        const size=this.sizes.get(src);
+        if(size){img.width=size.width;img.height=size.height;card.style.flexGrow=String(size.width/size.height);if(row.images.length===1)root.style.maxWidth=(image.width||size.width)+'px';}
+        img.src=src;
+      }
       else surface.append(imageElement(doc,'span','feishu-image-missing','找不到图片：'+image.target));
       img.addEventListener('load',()=>{
+        this.sizes.set(src,{width:img.naturalWidth,height:Math.max(img.naturalHeight,1)});
+        img.width=img.naturalWidth;img.height=img.naturalHeight;
         card.style.flexGrow=String(img.naturalWidth/Math.max(img.naturalHeight,1));
         if(row.images.length===1)root.style.maxWidth=(image.width || img.naturalWidth)+'px';
         measure();
       });
       img.addEventListener('error',()=>{img.hidden=true;surface.append(imageElement(doc,'span','feishu-image-missing','无法加载图片：'+image.target));measure();});
-      surface.append(img);card.append(surface);
+      surface.append(img);card.append(surface);card.tabIndex=0;card.setAttribute('aria-label','图片：'+image.alt);
+      card.addEventListener('keydown',event=>{
+        if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='c'&&!event.shiftKey&&!event.altKey&&!event.target.closest('textarea,input')){event.preventDefault();event.stopPropagation();void this.copyImage(img);}
+      });
+      surface.addEventListener('contextmenu',event=>{
+        event.preventDefault();event.stopPropagation();card.focus({preventScroll:true});
+        new Menu().addItem(item=>item.setTitle('复制图片').setIcon('copy').onClick(()=>void this.copyImage(img))).showAtMouseEvent(event);
+      });
       const controls=imageElement(doc,'div','feishu-image-toolbar');
       imageButton(controls,image.meta?.caption?'编辑图注':'添加图注','captions',()=>this.editCaption(card,path,ref,image.meta?.caption||'',measure));
       if(row.images.length>1)imageButton(controls,'图片排版','ellipsis',event=>this.menu(event,path,row,index));
@@ -112,12 +125,29 @@ class ImageLayouts {
       surface.addEventListener('pointerdown',event=>{
         if(event.button!==0 || event.target.closest('button'))return;
         event.preventDefault();event.stopPropagation();
-        this.cancel();this.drag={path,ref,card,root,x:event.clientX,y:event.clientY,moved:false};
+        card.focus({preventScroll:true});
+        this.cancel();this.drag={path,ref,card,root,doc,scroller:card.closest('.cm-scroller,.markdown-preview-view'),x:event.clientX,y:event.clientY,moved:false};
       });
       surface.addEventListener('dragstart',event=>event.preventDefault());
       this.cards.set(card,{path,ref});root.append(card);
     });
     return root;
+  }
+  async copyImage(img) {
+    try {
+      if(!img.complete||!img.naturalWidth)throw new Error('图片尚未加载');
+      const canvas=img.ownerDocument.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+      canvas.getContext('2d').drawImage(img,0,0);
+      if(Platform.isDesktopApp){
+        const {clipboard,nativeImage}=require('electron');
+        clipboard.writeImage(nativeImage.createFromDataURL(canvas.toDataURL('image/png')));
+      } else {
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!blob)throw new Error('无法读取图片');
+        await img.ownerDocument.defaultView.navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+      }
+      new Notice('图片已复制');
+    } catch {new Notice('无法复制这张图片，请确认图片已加载且允许读取。');}
   }
   menu(event,path,row,index) {
     const ref=imageIdentity(row,index), menu=new Menu();
@@ -129,29 +159,30 @@ class ImageLayouts {
   move(event) {
     const drag=this.drag;if(!drag)return;
     if(!drag.moved && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+    const doc=drag.doc,win=doc.defaultView;
     if(!drag.moved){
       drag.moved=true;drag.card.classList.add('is-dragging');
-      this.indicator=imageElement(document,'div','feishu-image-drop-indicator');document.body.append(this.indicator);
-      this.hint=imageElement(document,'div','feishu-image-drag-hint');document.body.append(this.hint);
-      document.body.classList.add('feishu-image-dragging');
+      this.overlay=imageElement(doc,'div','feishu-image-drag-overlay');doc.body.append(this.overlay);
+      this.indicator=imageElement(doc,'div','feishu-image-drop-indicator');this.overlay.append(this.indicator);
+      this.hint=imageElement(doc,'div','feishu-image-drag-hint');this.overlay.append(this.hint);
+      this.ghost=drag.card.querySelector('img').cloneNode();this.ghost.className='feishu-image-drag-preview';this.ghost.removeAttribute('height');this.ghost.removeAttribute('width');this.overlay.append(this.ghost);
+      doc.body.classList.add('feishu-image-dragging');
     }
     event.preventDefault();
-    const card=document.elementFromPoint(event.clientX,event.clientY)?.closest('.feishu-image-card');
-    const hit=card && this.cards.get(card);
+    const bounds=drag.scroller?.getBoundingClientRect()||{left:0,top:0,right:win.innerWidth,bottom:win.innerHeight};
+    this.overlay.style.clipPath=`inset(${Math.max(0,bounds.top)}px ${Math.max(0,win.innerWidth-bounds.right)}px ${Math.max(0,win.innerHeight-bounds.bottom)}px ${Math.max(0,bounds.left)}px)`;
+    const candidates=Array.from((drag.scroller||doc).querySelectorAll('.feishu-image-card')).filter(card=>card!==drag.card&&this.cards.get(card)?.path===drag.path);
+    const hit=imageDropTarget(candidates.map(card=>({card,box:card.querySelector('.feishu-image-surface').getBoundingClientRect(),row:card.parentElement.getBoundingClientRect()})),event.clientX,event.clientY,bounds);
     this.drop=null;this.indicator.hidden=true;
-    if(hit && hit.path===drag.path && card!==drag.card){
-      const box=card.querySelector('.feishu-image-surface').getBoundingClientRect();
-      const y=(event.clientY-box.top)/box.height;
-      const side=y<.22?'top':y>.78?'bottom':event.clientX<box.left+box.width/2?'left':'right';
-      this.drop={...hit,side};
-      const vertical=side==='left'||side==='right', row=card.parentElement.getBoundingClientRect();
-      Object.assign(this.indicator.style,{left:(vertical?(side==='left'?box.left:box.right):row.left)+'px',top:(vertical?box.top:(side==='top'?row.top:row.bottom))+'px',width:(vertical?3:row.width)+'px',height:(vertical?box.height:3)+'px'});
+    if(hit){
+      this.drop={...this.cards.get(hit.card),side:hit.side};
+      Object.assign(this.indicator.style,{left:hit.left+'px',top:hit.top+'px',width:hit.width+'px',height:hit.height+'px'});
       this.indicator.hidden=false;
-      this.hint.textContent=vertical?'松开并排显示':'松开单独成行';
-    } else this.hint.textContent='拖到图片左 / 右侧并排，上 / 下方换行';
-    this.hint.style.left=Math.min(event.clientX+16,window.innerWidth-290)+'px';this.hint.style.top=(event.clientY+20)+'px';
-    const scroller=drag.card.closest('.cm-scroller,.markdown-preview-view');
-    if(scroller){const b=scroller.getBoundingClientRect();if(event.clientY<b.top+36)scroller.scrollTop-=18;else if(event.clientY>b.bottom-36)scroller.scrollTop+=18;}
+      this.hint.textContent=hit.side==='left'||hit.side==='right'?'松开并排显示':'松开单独成行';
+    } else this.hint.textContent='拖到图片边缘或图片之间';
+    this.ghost.style.left=Math.max(bounds.left,Math.min(event.clientX+18,bounds.right-180))+'px';this.ghost.style.top=Math.max(bounds.top,event.clientY-32)+'px';
+    this.hint.style.left=Math.max(bounds.left,Math.min(event.clientX+18,bounds.right-230))+'px';this.hint.style.top=Math.min(event.clientY+120,bounds.bottom-36)+'px';
+    if(drag.scroller){if(event.clientY<bounds.top+36)drag.scroller.scrollTop-=18;else if(event.clientY>bounds.bottom-36)drag.scroller.scrollTop+=18;}
   }
   release(event) {
     const drag=this.drag, drop=this.drop;
@@ -161,8 +192,8 @@ class ImageLayouts {
     if(drop)void this.reorder(drag.path,drag.ref,drop.ref,drop.side);
   }
   cancel() {
-    this.drag?.card.classList.remove('is-dragging');this.drag=null;this.drop=null;
-    this.indicator?.remove();this.hint?.remove();this.indicator=null;this.hint=null;
+    this.drag?.card.classList.remove('is-dragging');this.drag?.doc.body.classList.remove('feishu-image-dragging');this.drag=null;this.drop=null;
+    this.overlay?.remove();this.overlay=null;this.ghost=null;this.indicator=null;this.hint=null;
     document.body.classList.remove('feishu-image-dragging');
   }
   async reorder(path,source,target,side) {
@@ -177,7 +208,15 @@ class ImageLayouts {
       });
       if(editor){
         const changes=makeChanges(editor.getValue());
-        if(changes.length)editor.transaction({changes:changes.map(c=>({from:editor.offsetToPos(c.from),to:editor.offsetToPos(c.to),text:c.insert}))});
+        if(changes.length){
+          const view=Array.from(this.plugin.editors).find(view=>view.state.field(editorInfoField,false)?.file?.path===path);
+          if(view?.scrollSnapshot)view.dispatch({changes,effects:view.scrollSnapshot(),scrollIntoView:false,userEvent:'input'});
+          else {
+            const scroll=editor.getScrollInfo();
+            editor.transaction({changes:changes.map(c=>({from:editor.offsetToPos(c.from),to:editor.offsetToPos(c.to),text:c.insert}))});
+            editor.scrollTo(scroll.left,scroll.top);
+          }
+        }
       } else await this.app.vault.process(file,text=>applyImageChanges(text,makeChanges(text)));
     });
     this.queue=task.catch(()=>{});

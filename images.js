@@ -124,3 +124,23 @@ function applyImageChanges(text, changes) {
   for (const c of [...changes].sort((a,b)=>b.from-a.from)) text = text.slice(0,c.from) + c.insert + text.slice(c.to);
   return text;
 }
+
+// Hit testing includes the gaps around images and clips every indicator to the pane.
+function imageDropTarget(items,x,y,bounds) {
+  if(x<bounds.left||x>bounds.right||y<bounds.top||y>bounds.bottom)return null;
+  let best=null,distance=Infinity;
+  for(const item of items){
+    const b=item.box;
+    if(b.bottom<bounds.top||b.top>bounds.bottom)continue;
+    const dx=Math.max(b.left-x,0,x-b.right),dy=Math.max(b.top-y,0,y-b.bottom);
+    const d=Math.hypot(dx,dy);
+    if(d>28||d>=distance)continue;
+    const edge=Math.min(48,b.height*.22);
+    const side=y<b.top+edge?'top':y>b.bottom-edge?'bottom':x<b.left+b.width/2?'left':'right';
+    const vertical=side==='left'||side==='right',row=item.row;
+    const left=Math.max(bounds.left,Math.min(vertical?(side==='left'?b.left:b.right):row.left,bounds.right-3));
+    const top=Math.max(bounds.top,Math.min(vertical?b.top:(side==='top'?row.top:row.bottom),bounds.bottom-3));
+    best={...item,side,left,top,width:vertical?3:Math.max(0,Math.min(row.right,bounds.right)-left),height:vertical?Math.max(0,Math.min(b.bottom,bounds.bottom)-top):3};distance=d;
+  }
+  return best;
+}
