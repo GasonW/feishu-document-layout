@@ -67,3 +67,14 @@ test('incomplete image destinations never become image rows',()=>{
   for(const text of ['![图片](', '![图片](image.png', '![图片](<image.png', '![图片](image.png "未结束)', '![[image.png]'])assert.equal(context.imageRows(text).length,0,text);
   for(const text of ['![图片](image.png)', '![[image.png]]'])assert.equal(context.imageRows(text).length,1,text);
 });
+
+test('image drop targets include row gaps and keep indicators within the pane',()=>{
+  const bounds={left:100,right:900,top:80,bottom:700};
+  const item={card:'b',box:{left:120,right:920,top:200,bottom:900,width:800,height:700},row:{left:120,right:920,top:200,bottom:900}};
+  const top=ctx.imageDropTarget([item],400,185,bounds);
+  assert.equal(top.side,'top');assert.equal(top.top,200);assert.equal(top.left+top.width,900);
+  const side=ctx.imageDropTarget([item],890,400,bounds);
+  assert.equal(side.side,'right');assert.ok(side.left+side.width<=900);assert.ok(side.top+side.height<=700);
+  assert.equal(ctx.imageDropTarget([item],950,400,bounds),null);
+  assert.equal(ctx.imageDropTarget([item],400,100,bounds),null);
+});

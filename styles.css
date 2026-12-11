@@ -82,7 +82,9 @@ body.feishu-document-layout .markdown-rendered .feishu-image-row {
   line-height: inherit;
 }
 .feishu-image-missing { display: block; padding: 28px 12px; background: var(--background-secondary); color: var(--text-muted); }
-.feishu-image-card.is-dragging { opacity: .45; }
+.feishu-image-card.is-dragging { opacity: .3; outline: 2px dashed var(--interactive-accent); outline-offset: 3px; }
+.feishu-image-drag-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 10000; }
+.feishu-image-drag-preview { position: fixed; width: 170px; max-height: 110px; object-fit: contain; border-radius: 6px; background: var(--background-primary); box-shadow: 0 8px 24px #0005; opacity: .92; pointer-events: none; transform: rotate(-2deg); }
 body.feishu-image-dragging { cursor: grabbing; user-select: none; }
 .feishu-image-drop-indicator { position: fixed; background: #3370ff; pointer-events: none; z-index: 10000; border-radius: 2px; }
 .feishu-image-drag-hint { position: fixed; padding: 6px 10px; border-radius: 5px; background: #1f2329; color: #fff; font-size: 12px; pointer-events: none; z-index: 10001; }
@@ -456,3 +458,5 @@ body.feishu-document-layout .markdown-source-view.mod-cm6 .callout {
 body.feishu-document-layout .callout .callout-title-inner {color:inherit;}
 
 body.feishu-document-layout .feishu-callout-caret .cm-cursor {min-height:calc(var(--font-text-size) * 1.25);}
+
+body.feishu-document-layout .feishu-image-card:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 3px; }
