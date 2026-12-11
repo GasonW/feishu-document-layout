@@ -28,17 +28,16 @@ function imageEditorExtension(layout) {
     if (!path) return Decoration.none;
     const rows = imageRows(state.doc.toString()), ranges=[];
     for (const row of rows) {
-      const editing = state.selection.ranges.some(r=>r.from<=row.to && r.to>=row.from);
-      if (!editing) ranges.push(Decoration.replace({widget:new ImageRowWidget(layout,row,path),block:true}).range(row.from,row.to));
+      ranges.push(Decoration.replace({widget:new ImageRowWidget(layout,row,path),block:true}).range(row.from,row.to));
     }
     return Decoration.set(ranges,true);
   };
   return StateField.define({
     create:build,
     update(value,tr) {
-      return tr.docChanged || tr.selection || tr.effects.some(e=>e.is(refreshLayout)) || tr.startState.field(editorLivePreviewField,false)!==tr.state.field(editorLivePreviewField,false) ? build(tr.state) : value;
+      return tr.docChanged || tr.effects.some(e=>e.is(refreshLayout)) || tr.startState.field(editorLivePreviewField,false)!==tr.state.field(editorLivePreviewField,false) || tr.startState.field(editorInfoField,false)?.file?.path!==tr.state.field(editorInfoField,false)?.file?.path ? build(tr.state) : value;
     },
-    provide:field=>EditorView.decorations.from(field)
+    provide:field=>[EditorView.decorations.from(field),EditorView.atomicRanges.of(view=>view.state.field(field))]
   });
 }
 
