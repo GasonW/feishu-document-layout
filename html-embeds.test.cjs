@@ -21,42 +21,91 @@ const load = (globals = {}, expression = 'HtmlEmbeds') => vm.runInNewContext(
   src + '\n' + expression, {...defaults, ...globals},
 );
 
-test('srcdoc sets the CSP first and measures shrinking content independently of iframe height', () => {
+test('srcdoc sets the CSP first and syncs theme without injecting runtime scripts', () => {
   const head = [];
-  const body = [];
-  const doc = {
+  const created = [];
+  const makeDoc = hasScript => ({
     documentElement: {dataset: {}, outerHTML: '<html></html>'},
-    createElement: tag => ({tag}),
+    createElement: tag => {
+      created.push(tag);
+      return {tag};
+    },
+    querySelector: selector => (selector === 'script' && hasScript ? {tag: 'script'} : null),
     head: {prepend: el => head.unshift(el)},
-    body: {append: el => body.push(el)},
-  };
-  const HtmlEmbeds = load({DOMParser: class {parseFromString() {return doc;}}});
+  });
+  const HtmlEmbeds = load({DOMParser: class {
+    parseFromString(source) { return makeDoc(source.includes('<script')); }
+  }});
   const plugin = new HtmlEmbeds({});
   plugin.theme = () => 'dark';
-  plugin.render({frame: {}}, '<h1>测试</h1>');
+  const entry = {frame: {}};
+  plugin.render(entry, '<h1>测试</h1>');
   assert.equal(head[0].httpEquiv, 'Content-Security-Policy');
   assert.equal(head[0].content,
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:;");
   assert.match(head[1].textContent, /height:auto!important/);
+  assert.ok(!created.includes('script'), 'must never create script elements at runtime');
+  assert.equal(entry.renderedTheme, 'dark');
+  assert.equal(entry.hasScripts, false);
 
-  let height = 1100;
-  let observer;
-  const messages = [];
-  vm.runInNewContext(body[0].textContent, {
-    document: {
-      documentElement: {scrollHeight: 1100},
-      body: {getBoundingClientRect: () => ({height})},
-    },
-    ResizeObserver: class {
-      constructor(callback) {observer = callback;}
+  const scriptedEntry = {frame: {}};
+  plugin.render(scriptedEntry, '<script>1</script>');
+  assert.equal(scriptedEntry.hasScripts, true);
+  assert.ok(!created.includes('script'), 'must never create script elements even for scripted HTML');
+});
+
+test('theme observer re-renders static HTML and posts theme messages to scripted HTML', () => {
+  let observeCallback;
+  const posted = [];
+  const rendered = [];
+  const pluginMock = {
+    app: {vault: {on: () => ({})}, workspace: {iterateAllLeaves() {}}},
+    registerView() {},
+    registerExtensions() {},
+    registerEditorExtension() {},
+    registerMarkdownPostProcessor() {},
+    registerMarkdownCodeBlockProcessor() {},
+    registerEvent() {},
+    registerDomEvent() {},
+    register() {},
+  };
+  let dark = false;
+  const HtmlEmbeds = load({
+    Prec: {highest: x => x},
+    StateField: {define: x => x},
+    MutationObserver: class {
+      constructor(cb) { observeCallback = cb; }
       observe() {}
+      disconnect() {}
     },
-    addEventListener() {},
-    parent: {postMessage: event => messages.push(event.height)},
+    document: {body: {classList: {contains: cls => cls === 'theme-dark' && dark}}},
+    window: {},
   });
-  height = 320.1;
-  observer();
-  assert.deepEqual(messages, [1100, 321]);
+  const embeds = new HtmlEmbeds(pluginMock);
+  embeds.load();
+  embeds.render = (entry, source) => {
+    entry.renderedTheme = embeds.theme();
+    rendered.push([entry.title, entry.renderedTheme, source]);
+  };
+  const staticEntry = {
+    title: 'static.html', source: '<p>hi</p>', renderedTheme: 'light', hasScripts: false,
+    frame: {contentWindow: {postMessage: msg => posted.push(['static', msg])}},
+  };
+  const scriptedEntry = {
+    title: 'dash.html', source: '<script>1</script>', renderedTheme: 'light', hasScripts: true,
+    frame: {contentWindow: {postMessage: msg => posted.push(['scripted', msg])}},
+  };
+  embeds.entries.add(staticEntry);
+  embeds.entries.add(scriptedEntry);
+
+  observeCallback();
+  assert.deepEqual(rendered, []);
+  assert.deepEqual(posted, []);
+
+  dark = true;
+  observeCallback();
+  assert.deepEqual(rendered, [['static.html', 'dark', '<p>hi</p>']]);
+  assert.deepEqual(posted.map(([kind, msg]) => [kind, msg.theme]), [['scripted', 'dark']]);
 });
 
 test('HTML resolves relative and vault-root paths with or without indexed files', async () => {
