@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
+      - '*.*.*'
 
 permissions:
   contents: write
@@ -23,7 +23,8 @@ jobs:
       - run: npm run build
       - run: npm run check
       - name: Verify release version matches tag
-        run: node -e "const m=require('./dist/manifest.json'); if(m.version!==process.env.GITHUB_REF_NAME) throw new Error('Version mismatch: '+m.version+' !== '+process.env.GITHUB_REF_NAME);"
+        run: |
+          node -e "const m = require('./dist/manifest.json'); if (m.version !== process.env.GITHUB_REF_NAME) throw new Error('Version mismatch: ' + m.version + ' !== ' + process.env.GITHUB_REF_NAME);"
       - name: Attest release assets
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
         with:
