@@ -22,7 +22,12 @@ module.exports = class FeishuDocumentLayout extends Plugin {
       return true;
     }});
     this.registerMarkdownPostProcessor(async(el,ctx)=>{
-      for(const callout of el.querySelectorAll('.callout[data-callout-metadata]')){const style=calloutColorStyle(callout.dataset.calloutMetadata||'');if(style)callout.style.cssText+=';'+style;}
+      for(const callout of el.querySelectorAll('.callout[data-callout-metadata]')){
+        const style=calloutColorStyle(callout.dataset.calloutMetadata||'');
+        for(const pair of style?style.split(';'):[]){const [k,v]=pair.split(':');if(k&&v)callout.style.setProperty(k,v);}
+      }
+      for(const list of el.querySelectorAll('li > ul, li > ol')) list.parentElement?.classList.add('feishu-has-sublist');
+      for(const quote of el.querySelectorAll('li > blockquote:only-child')) quote.parentElement?.classList.add('feishu-li-blockquote');
       const info=ctx.getSectionInfo(el);
       const model=info?this.model(info.text):await this.document(ctx.sourcePath);
       if(!model)return;
@@ -50,7 +55,9 @@ module.exports = class FeishuDocumentLayout extends Plugin {
     this.register(()=>{
       observer.disconnect();clearTimeout(this.timer);
       document.body.classList.remove('feishu-column-resizing','feishu-document-layout');
-      if(this.hoverCell)this.hoverCell.style.cursor='';
+      if(this.hoverCell)this.hoverCell.classList.remove('feishu-resize-hover');
+      this.app.workspace.containerEl.querySelectorAll('.feishu-has-sublist').forEach(el=>el.classList.remove('feishu-has-sublist'));
+      this.app.workspace.containerEl.querySelectorAll('.feishu-li-blockquote').forEach(el=>el.classList.remove('feishu-li-blockquote'));
       this.app.workspace.containerEl.querySelectorAll('[data-feishu-number]').forEach(el=>this.applyHeadingNumber(el,null));
       this.app.workspace.containerEl.querySelectorAll('.feishu-sized-table').forEach(table=>this.clearWidth(table));
     });
@@ -179,8 +186,8 @@ module.exports = class FeishuDocumentLayout extends Plugin {
   pointerMove(e) {
     if(!this.drag){
       const hit=this.handle(e);
-      if(this.hoverCell && this.hoverCell!==hit?.cell)this.hoverCell.style.cursor='';
-      this.hoverCell=hit?.cell;if(hit)hit.cell.style.cursor='col-resize';
+      if(this.hoverCell && this.hoverCell!==hit?.cell)this.hoverCell.classList.remove('feishu-resize-hover');
+      this.hoverCell=hit?.cell;if(hit)hit.cell.classList.add('feishu-resize-hover');
       return;
     }
     const d=this.drag, i=d.index;
